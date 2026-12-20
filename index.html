@@ -67,10 +67,15 @@ body{background:#fff}
 .ph .add{padding:8px 12px;font-size:14px}
 @media (max-width:820px){.d{padding:24px!important}.d h1{font-size:30px}.p{padding:20px;height:auto}.ph{grid-template-columns:1fr}.b{width:22px;height:22px}.t th,.t td{padding:6px}.t td{height:auto}}
 @media print{.bar,.sx{display:none}.f{background:none}.ph .add,.ph .th button{display:none}[contenteditable]:focus{background:none;box-shadow:none}}
+.bar label.imp{font:600 15px 'Libre Franklin',system-ui,sans-serif;padding:10px 16px;border:1.5px solid #0f5c63;background:#fff;color:#0f5c63;border-radius:6px;cursor:pointer}
+.links{display:flex;gap:8px 16px;justify-content:center;flex-wrap:wrap;align-items:center;padding:0 12px 12px;font:14px 'Libre Franklin',system-ui,sans-serif;color:#33414d}
+.links a{color:#0f5c63;font-weight:600;padding:8px 4px}
+@media print{.links{display:none}}
 </style>
 </head>
 <body>
-<div class="bar"><button type="button" id="pr">Imprimer / enregistrer en PDF</button><button type="button" id="rs">Effacer le formulaire</button></div>
+<div class="bar"><button type="button" id="pr">Imprimer / enregistrer en PDF</button><button type="button" id="ex">Enregistrer en .json</button><label class="imp">Ouvrir un .json<input type="file" id="im" accept=".json,application/json" hidden></label><button type="button" id="rs">Effacer le formulaire</button></div>
+<div class="links"><span>Coffre Thule Arcos XL :</span><a href="https://www.thule.com/-/s/approved/std.lang.all/38/62/1833862.pdf?rev=2" target="_blank" rel="noopener noreferrer">Notice (PDF)</a><a href="https://www.youtube.com/watch?v=DDtDhpDdJb8" target="_blank" rel="noopener noreferrer">Vidéo d'utilisation</a><a href="notice.html">Notice et conseils</a></div>
 <div class="sheet">
 <div class="d">
 <div class="k">Contrat de location entre particuliers</div>
@@ -275,6 +280,27 @@ document.getElementById('rs').onclick=function(){
  try{localStorage.removeItem(K)}catch(e){}
  if(db){db.close()}
  var q=indexedDB.deleteDatabase('thule-loc');q.onsuccess=q.onerror=q.onblocked=function(){location.reload()};
+};
+function rd(b){return new Promise(function(r){var f=new FileReader();f.onload=function(){r(f.result)};f.readAsDataURL(b)})}
+function allPhotos(){return new Promise(function(res){var out=[];if(!db)return res(out);db.transaction('p').objectStore('p').openCursor().onsuccess=function(e){var c=e.target.result;if(c){out.push(c.value);c.continue()}else res(out)}})}
+document.getElementById('ex').onclick=function(){
+ allPhotos().then(function(ps){return Promise.all(ps.map(function(p){return rd(p.blob).then(function(u){return{zone:p.zone,data:u}})}))}).then(function(photos){
+  var o={type:'location-coffre-thule',v:1,date:new Date().toISOString(),champs:st.e,cases:st.b,signatures:st.s,photos:photos};
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));
+  a.download='location-thule-'+new Date().toISOString().slice(0,10)+'.json';document.body.appendChild(a);a.click();a.remove();
+ });
+};
+document.getElementById('im').onchange=function(ev){
+ var f=ev.target.files[0];if(!f)return;
+ f.text().then(function(t){
+  var o=JSON.parse(t);if(o.type!=='location-coffre-thule')throw 0;
+  if(!confirm('Remplacer le formulaire actuel par ce fichier ?'))return;
+  st={e:o.champs||{},b:o.cases||{},s:o.signatures||{}};save();
+  var ph=o.photos||[];
+  if(!db){location.reload();return}
+  var tx=db.transaction('p','readwrite');tx.objectStore('p').clear();
+  tx.oncomplete=function(){Promise.all(ph.map(function(p){return fetch(p.data).then(function(r){return r.blob()}).then(function(b){return new Promise(function(res){var q=db.transaction('p','readwrite').objectStore('p').add({zone:p.zone,blob:b,t:Date.now()});q.onsuccess=q.onerror=res})})})).then(function(){location.reload()})};
+ }).catch(function(){alert('Fichier non reconnu.')});
 };
 })();
 </script>
